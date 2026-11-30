@@ -1,0 +1,117 @@
+{
+  "date": "2026-11-30",
+  "device": "Tesla V100 PCIe 32 GiB",
+  "cuda_toolkit": "12.9",
+  "upstream_commit": "16973692154704aff30c0441d2a6946ba461cece",
+  "models": {
+    "target_sha256": "62a9b083b6a2ed71576b8d3c7969e7fe980900a3d1cf12058adba69fbb878977",
+    "draft_sha256": "41bf3ebca1a41a4ba070585d5bc52eb19543ad2f6f2ba7b971bf05b6b7a9cd76"
+  },
+  "production_profile": {
+    "context": 262144,
+    "slots_per_replica": 1,
+    "kv": "f16",
+    "logical_batch": 8192,
+    "target_ubatch": 2048,
+    "draft_ubatch": 256,
+    "draft_depth": 3,
+    "llama_server_sha256": "580593df8a8d09213f0256e6da5f1c659dfda6be68ae4371f7ecc957cd5cc936"
+  },
+  "cold_capacity": {
+    "scope": "single request tested independently on each replica",
+    "source_sha256": "eb4d3180b85cb42e2d798b9da0476825b075e42ba3a1642b002b112cc134fccc",
+    "input_sha256": "f02c36d4b8f086ab4760950d9f12a3296b62d015c514f5db41a6c42c6d89c727",
+    "devices": [
+      {
+        "replica": 0,
+        "prompt_n": 261120,
+        "cache_n": 0,
+        "prompt_ms": 573563.022,
+        "prompt_per_second": 455.2594745203083,
+        "predicted_n": 16,
+        "predicted_per_second": 53.317030170330135,
+        "peak_mib": 31768,
+        "ttft_s": 573.7538988720626,
+        "wall_s": 574.0999523294158,
+        "draft_n": 11,
+        "draft_n_accepted": 11
+      },
+      {
+        "replica": 1,
+        "prompt_n": 261120,
+        "cache_n": 0,
+        "prompt_ms": 584507.083,
+        "prompt_per_second": 446.73539054444615,
+        "predicted_n": 16,
+        "predicted_per_second": 52.837738826579496,
+        "peak_mib": 31760,
+        "ttft_s": 584.6877626576461,
+        "wall_s": 585.0411906186491,
+        "draft_n": 11,
+        "draft_n_accepted": 11
+      }
+    ]
+  },
+  "short_tails_ab": {
+    "scope": "same binary and request arguments; forced J64 vs short-tails only",
+    "context": 131072,
+    "cold": {
+      "8192": {
+        "base_tps": 1406.392734827843,
+        "cand_tps": 1444.7519500050926,
+        "ratio": 1.027274895715346,
+        "base_ttft": 6.285101207904518,
+        "cand_ttft": 6.135252974927425,
+        "hash_matches": 2,
+        "pairs": 2,
+        "control_e2e_s": 12.952811607625335,
+        "candidate_e2e_s": 12.663914281874895
+      },
+      "32768": {
+        "base_tps": 1268.011962296689,
+        "cand_tps": 1295.1152598433682,
+        "ratio": 1.0213746386884144,
+        "base_ttft": 25.955632359953597,
+        "cand_ttft": 25.411524953320622,
+        "hash_matches": 2,
+        "pairs": 2,
+        "control_e2e_s": 52.24654849804938,
+        "candidate_e2e_s": 51.17298074439168
+      }
+    },
+    "control_code_decode": {
+      "tps": 91.94030006566074,
+      "tokens": 18670,
+      "decode_ms": 203066.555,
+      "median_ttft_s": 0.8306776396930218,
+      "total_e2e_s": 211.43984500225633,
+      "acceptance": 0.613106106715358
+    },
+    "candidate_code_decode": {
+      "tps": 92.11632793292355,
+      "tokens": 18670,
+      "decode_ms": 202678.50900000002,
+      "median_ttft_s": 0.7978145224042237,
+      "total_e2e_s": 210.8446125681512,
+      "acceptance": 0.613106106715358
+    },
+    "code_checks": {
+      "pairs": 10,
+      "exact_text": 10,
+      "code_same": 8,
+      "regressed": [],
+      "control_pass": 8,
+      "candidate_pass": 8
+    },
+    "long_code_checks": {
+      "pairs": 4,
+      "exact_text": 4,
+      "code_same": 4,
+      "regressed": [],
+      "control_pass": 4,
+      "candidate_pass": 4
+    },
+    "exact_128k": true,
+    "reference_operator_pass": true
+  }
+}

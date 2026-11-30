@@ -16,3 +16,9 @@ The patch variants consolidate and forward-port work discussed upstream:
 and fused-cache interface at the pinned revision. The original upstream
 project and patch authors retain their respective copyright. The upstream
 `llama.cpp` project is distributed under the MIT License.
+
+The separate `inkling-v100` stack preserves the original authors and commit
+headers of two upstream proposals: Flo5k5's indexed-bias FA MMA support
+(`871a099f86d2d028f7f008d8b08177747416c7fd`) and realugbun's narrow-row CUDA
+pad (`0f6ac0c9c448f4f3cf21e2b34ced133fc406593e`). The last overlay adds the
+lab's SM70 MoE and DSpark work on top of that pinned stack.

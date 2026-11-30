@@ -58,6 +58,26 @@
         "sm70-gdn-launch-tuning"
       ]
     },
+    "inkling-v100": {
+      "upstream_commit": "16973692154704aff30c0441d2a6946ba461cece",
+      "files": [
+        "inkling-v100/01-volta-indexed-fa.patch",
+        "inkling-v100/02-narrow-pad.patch",
+        "inkling-v100/03-sm70-moe-dspark.patch"
+      ],
+      "sha256": [
+        "fdea508fdc9791199f24f72987a2ae90a26a6f63a738744c6181cad5c53fa9e0",
+        "6554206dfebbb979a546fe299ce874c9fa099cc398e9f90105088eb5914e7569",
+        "296248f7693395968414571c33a267a2269be306735e3cf1d4b83d86fc3ee2bf"
+      ],
+      "components": [
+        "volta-indexed-flash-attention",
+        "narrow-row-cuda-padding",
+        "sm70-moe-prefill-route-grouping",
+        "sm70-moe-q4-short-tail-and-fa-bitmap",
+        "sm70-inkling-decode-and-dspark-greedy-graph"
+      ]
+    },
     "production-current-2026-08-29": {
       "file": "production-current-2026-08-29.patch",
       "sha256": "b0a18fc0d16f8283665c57cc3136b461142f308ed71e5451fc1f3f704cc513ab",

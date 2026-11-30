@@ -4,3 +4,6 @@ LLAMA_CPP_COMMIT=ad1de39e0708e3ced9c71bb3c82d93a2c046a73f
 
 # Informational only: latest upstream revision inspected on 2026-08-17.
 LLAMA_CPP_LATEST_VERIFIED=4df29be4f4c3673f428170fda944a5b19f743bb8
+
+# Independent pin for the Inkling / DSpark SM70 replica profile.
+INKLING_LLAMA_CPP_COMMIT=16973692154704aff30c0441d2a6946ba461cece

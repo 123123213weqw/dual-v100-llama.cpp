@@ -36,3 +36,18 @@ echo "OK: operator.patch + mtp-subvocab.patch"
 git -C "$TMP/llama.cpp" apply "$ROOT/patches/mtp-subvocab.patch"
 git -C "$TMP/llama.cpp" apply --check "$ROOT/patches/sm70-tuning.patch"
 echo "OK: operator.patch + mtp-subvocab.patch + sm70-tuning.patch"
+
+INKLING_MIRROR=${INKLING_LLAMA_CPP_MIRROR:-${LLAMA_CPP_MIRROR:-}}
+LLAMA_CPP_MIRROR="$INKLING_MIRROR" "$ROOT/scripts/prepare-source.sh" inkling-v100 "$TMP/inkling"
+python3 - "$ROOT/patches/manifest.json" "$TMP/inkling/.dual-v100-build" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1]) as f:
+    variant = json.load(f)["variants"]["inkling-v100"]
+with open(sys.argv[2]) as f:
+    build = dict(line.rstrip("\n").split("=", 1) for line in f)
+if build["upstream"] != variant["upstream_commit"] or build["patch_sha256"].split(",") != variant["sha256"]:
+    sys.exit("Inkling build metadata differs from the manifest (upstream pin or patch hashes)")
+PY
+echo "OK: inkling-v100 stack and manifest"

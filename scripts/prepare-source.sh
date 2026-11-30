@@ -23,8 +23,16 @@ case "$VARIANT" in
             "$ROOT/patches/sm70-tuning.patch"
         )
         ;;
+    inkling-v100)
+        LLAMA_CPP_COMMIT=$INKLING_LLAMA_CPP_COMMIT
+        PATCHES+=(
+            "$ROOT/patches/inkling-v100/01-volta-indexed-fa.patch"
+            "$ROOT/patches/inkling-v100/02-narrow-pad.patch"
+            "$ROOT/patches/inkling-v100/03-sm70-moe-dspark.patch"
+        )
+        ;;
     *)
-        echo "usage: $0 {baseline|safe|operator|operator-subvocab|operator-subvocab-tuning} [destination]" >&2
+        echo "usage: $0 {baseline|safe|operator|operator-subvocab|operator-subvocab-tuning|inkling-v100} [destination]" >&2
         exit 2
         ;;
 esac
@@ -43,7 +51,8 @@ if [[ -n "${LLAMA_CPP_MIRROR:-}" ]]; then
     fi
     git clone --no-hardlinks --no-checkout "$LLAMA_CPP_MIRROR" "$DEST"
 else
-    git clone --filter=blob:none --no-checkout "$LLAMA_CPP_REPO" "$DEST"
+    git init -q "$DEST"
+    git -C "$DEST" remote add origin "$LLAMA_CPP_REPO"
 fi
 if ! git -C "$DEST" cat-file -e "$LLAMA_CPP_COMMIT^{commit}" 2>/dev/null; then
     git -C "$DEST" fetch --depth=1 origin "$LLAMA_CPP_COMMIT"

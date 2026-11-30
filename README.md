@@ -2,8 +2,8 @@
 
 Reproducible `llama.cpp` kernel and runtime lab for **two NVIDIA Tesla V100
 GPUs (SM70)**. The target workload is single-user, long-context decode with
-tensor parallelism. Qwen3.8-27B is the first validated model; **Edge0-145B and
-Inkling 2 Mini are next**.
+tensor parallelism (Qwen3.8-27B) or independent replicas (Inkling 2 Mini).
+**Edge0-145B** is planned.
 
 This is a thin patch and benchmark layer over a pinned upstream revision, not a
 permanent fork: every performance claim ships with a commit pin, identical
@@ -22,16 +22,14 @@ server arguments, and a documented rollback.
 | [2026-10-01 communication](docs/benchmark-dual-v100-2026-10-01.zh-CN.md) | matched precision, same production profile | +4.01% @ 32K, +3.04% @ 128K, +3.88% @ 255K decode |
 | [2026-08-16 operator](docs/benchmark-2026-08-16.zh-CN.md) | split `1,1`, 262144 ctx, Flash Attention, F16 KV, MTP draft 3 | 57.677 / 62.421 tok/s short / 71K vs 57.400 / 61.747 baseline |
 | [single V100](docs/benchmark-sm70-tuning-2026-08-18.zh-CN.md) | Q4_K_M, 262144 ctx, Q4_0 KV, MTP draft 1, 1380 MHz | 44.201 tok/s short; **13.001** tok/s @ 255K with SM70 GQA×2 (+3.04%) |
+| [Inkling / DSpark](docs/inkling-v100-2026-11-30.zh-CN.md) | Inkling 2 Mini Unbound v3 Q4_K_M, one replica per V100 PCIe 32 GiB, 262144 ctx, F16 KV, DSpark draft 3 | Both cards accepted 261,120 cold input + 16 output tokens each: **447–455** prefill / **52.8–53.3** decode tok/s per card |
 
-DFlash2 was A/B'd against MTP on the production fixture (607.82 prompt / 33.00
-decode tok/s) and lost, so MTP stays the default. Raw summaries live in
+DFlash2 was A/B'd against MTP on the Qwen fixture (607.82 prompt / 33.00
+decode tok/s) and lost, so MTP stays the Qwen default. Summaries live in
 [`results/`](results/), and the production communication overlay is
 [`config/sm70-matched-allreduce.sh`](config/sm70-matched-allreduce.sh).
 
 ## Planned support
-
-Neither target is validated here yet. Both will ship as dated reports under the
-same evidence standard as the results above.
 
 - **Edge0-145B** (`edge0-strata`) — 145B latent MoE, ~10.12B active parameters,
   256K context. The official stack targets compute capability 7.5+ with CUDA 13,
@@ -39,10 +37,6 @@ same evidence standard as the results above.
   `-DCMAKE_CUDA_ARCHITECTURES=70`, run with `STRATA_SM70_TABLE=1`. We will
   publish dual-V100 prefill/decode numbers and keep the result marked
   experimental until it is stable.
-- **Inkling 2 Mini** — 26.4B MoE, ~3.4B active parameters, multimodal,
-  Apache-2.0. Upstream `llama.cpp` supports it, and `UD-Q4_K_XL` (~17.6 GB) fits
-  a single 32 GB V100, which makes it the next MTP and speculative-decoding
-  target on this rig.
 
 ## Requesting support
 
@@ -72,6 +66,8 @@ CONFIG=.env BUILD_DIR=.work/build-operator-subvocab ./scripts/run-server.sh
 ```
 
 Single-V100 Docker profile: `./scripts/deploy-single-v100-docker.sh`.
+
+For Inkling, use [the separate source pin, SM70 build, and replica runner](docs/inkling-v100-2026-11-30.zh-CN.md).
 
 Remote build, default host `WZU_Server`:
 
@@ -105,6 +101,7 @@ python3 benchmarks/generate_repeated_prompt.py \
 | `operator` | `safe` plus row-per-warp `GATED_DELTA_NET` |
 | `mtp-subvocab` | optional MTP-only proposal-head slice (`LLAMA_MTP_SUBVOCAB=131072`) with full-vocabulary target verification |
 | `sm70-tuning` | FA/GDN launch geometry knobs; opt-in two-query-head GQA path (`GGML_CUDA_FATTN_VEC_GQA_HEADS=2`) |
+| `inkling-v100` | independent upstream pin, Volta indexed FA and narrow-row pad, SM70 MoE prefill/decode and DSpark greedy graph |
 
 `safe` is byte-identical to the pinned baseline; `operator` changes
 floating-point reduction order and is covered by CUDA-versus-CPU reference
@@ -123,10 +120,10 @@ Every change must include:
 
 ## Scope
 
-In scope: SM70 decode kernels, tensor-parallel overhead on exactly two GPUs,
-MTP/speculative correctness and acceptance, KV-cache trade-offs, and long-context
-profiling automation. Out of scope for now: high-concurrency serving, training,
-and optimization claims without 2x V100 measurements.
+In scope: SM70 prefill and decode kernels, two-GPU tensor parallelism or
+independent replicas, speculative correctness and acceptance, KV-cache trade-offs,
+and long-context profiling automation. Out of scope for now: high-concurrency
+serving, training, and optimization claims without V100 measurements.
 
 ## Docs and license
 

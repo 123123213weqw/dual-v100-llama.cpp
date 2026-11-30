@@ -45,6 +45,31 @@ CMAKE_ARGS=(
     -DBUILD_SHARED_LIBS=ON
     -DLLAMA_BUILD_TESTS=ON
 )
+if [[ -f "$SOURCE_DIR/.dual-v100-build" ]] && grep -qx 'variant=inkling-v100' "$SOURCE_DIR/.dual-v100-build"; then
+    CMAKE_ARGS+=(
+        -G Ninja
+        -DBUILD_SHARED_LIBS=OFF
+        -DGGML_CUDA_NCCL=OFF
+        -DGGML_CCACHE=OFF
+        -DLLAMA_BUILD_TOOLS=ON
+        -DLLAMA_BUILD_EXAMPLES=OFF
+        -DLLAMA_BUILD_SERVER=ON
+        -DLLAMA_BUILD_APP=OFF
+        -DLLAMA_BUILD_UI=OFF
+        -DLLAMA_USE_PREBUILT_UI=OFF
+        -DLLAMA_CONNECT=OFF
+        -DLLAMA_LLGUIDANCE=OFF
+        -DLLAMA_OPENSSL=OFF
+    )
+    if [[ -n "${CCACHE_DIR:-}" ]]; then
+        command -v ccache >/dev/null
+        CMAKE_ARGS+=(
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+            -DCMAKE_CUDA_COMPILER_LAUNCHER=ccache
+        )
+    fi
+fi
 if [[ -n "${CUDA_FLAGS// }" ]]; then
     CMAKE_ARGS+=("-DCMAKE_CUDA_FLAGS=$CUDA_FLAGS")
 fi

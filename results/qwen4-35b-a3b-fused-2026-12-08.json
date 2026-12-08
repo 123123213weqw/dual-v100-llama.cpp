@@ -1,0 +1,1323 @@
+{
+ "date": "2026-12-08",
+ "profile": {
+  "scope": "nsys trace of a separate greedy code-generation request, 127 steady-state steps, both GPUs; medians and means per step",
+  "step_ms": {
+   "k2base": 38.86,
+   "k2c": 38.24,
+   "k2e": 36.85
+  },
+  "gpu_busy_union_ms": {
+   "k2base": 33.53,
+   "k2e": 31.8
+  },
+  "both_gpus_idle_ms": {
+   "k2base": 5.33,
+   "k2e": 5.04
+  },
+  "kernels_per_step": {
+   "k2base": 3218,
+   "k2c": 2984,
+   "k2e": 2712
+  },
+  "per_kernel_per_step": {
+   "unary_op_kernel_strided": {
+    "k2base": [
+     219,
+     0.79
+    ],
+    "k2e": [
+     60,
+     0.21
+    ]
+   },
+   "scale_f32": {
+    "k2base": [
+     198,
+     0.44
+    ],
+    "k2e": [
+     17,
+     0.06
+    ]
+   },
+   "scale_unary_f32": {
+    "k2base": [
+     0,
+     0.0
+    ],
+    "k2e": [
+     83,
+     0.2
+    ]
+   },
+   "top_k_radix_select": {
+    "k2base": [
+     36,
+     0.33
+    ],
+    "k2e": [
+     4,
+     0.04
+    ]
+   },
+   "top_k_radix_histogram": {
+    "k2base": [
+     36,
+     0.21
+    ],
+    "k2e": [
+     4,
+     0.07
+    ]
+   },
+   "soft_max_f32": {
+    "k2base": [
+     8,
+     0.03
+    ],
+    "k2e": [
+     0,
+     0.0
+    ]
+   },
+   "cumsum_kernel": {
+    "k2base": [
+     8,
+     0.02
+    ],
+    "k2e": [
+     0,
+     0.0
+    ]
+   },
+   "argmax_f32": {
+    "k2base": [
+     24,
+     0.06
+    ],
+    "k2e": [
+     0,
+     0.0
+    ]
+   },
+   "argmax_f32_chunk": {
+    "k2base": [
+     0,
+     0.0
+    ],
+    "k2e": [
+     8,
+     0.05
+    ]
+   },
+   "argmax_f32_combine": {
+    "k2base": [
+     0,
+     0.0
+    ],
+    "k2e": [
+     8,
+     0.03
+    ]
+   }
+  },
+  "per_kernel_note": "[kernels per step, ms per step]",
+  "after_output_head": {
+   "k2base": {
+    "kernels": 302,
+    "span_ms": 1.28
+   },
+   "k2e": {
+    "kernels": 30,
+    "span_ms": 0.16
+   }
+  },
+  "phases_ms": {
+   "draft head and draft sampling": {
+    "k2base": 2.57,
+    "k2e": 2.63
+   },
+   "target forward up to the output head": {
+    "k2base": 30.34,
+    "k2e": 29.44
+   },
+   "output head, sampling, draft forward": {
+    "k2base": 5.95,
+    "k2e": 4.78
+   }
+  },
+  "device_to_host_on_output_gpu_kb_per_step": {
+   "k2d_note": "8 x 993 kB logits rows per step in the k2d revision",
+   "k2e": 66
+  }
+ },
+ "scope": "decode of Qwen4-35B-A3B on two V100 PCIe 32 GiB with layer split, same model files and server arguments as the 2026-12-07 profile; three patches added on top of qwen4-a3b",
+ "environment": {
+  "gpus": "2x Tesla V100-PCIE-32GB on PCIe gen3 x16",
+  "driver": "580.178.04",
+  "cuda_toolkit": "12.9 (V12.9.86)",
+  "sm_clock_max_mhz": 1380,
+  "memory_clock_mhz": 877,
+  "power_limit_w": 250,
+  "kernel": "6.8.0-136-generic",
+  "cpu_threads": 64,
+  "ram_gb": 251
+ },
+ "source": {
+  "base_commit": "8e86d543c8aa4eec47596480d769102894ec3e05",
+  "base_note": "revision of the unmerged ggml-org/llama.cpp PR #33695 (Qwen4-35B-A3B DFlash2 support)",
+  "patches": [
+   "patches/qwen4-a3b/01-parallel-verification-sampling.patch",
+   "patches/qwen4-a3b/02-argmax-multiblock.patch",
+   "patches/qwen4-a3b/03-greedy-backend-sampling.patch",
+   "patches/qwen4-a3b/04-hyper-connection-fusion.patch"
+  ],
+  "measured_revision": "8ff6f11304948db78704e70b27b0fb2e6268d586",
+  "baseline_revision": "3ef560f2409e25f8c1d5c581d1c72a413fe1a5ef",
+  "intermediate_revisions_measured": {
+   "e055a6b0bf977b4f51345326cb59efec5ed7f779": "baseline + hyper-connection kernel fusion (label k2c)",
+   "a0ea943dde6cc892e814cbba345de24de47046f6": "k2c + argmax-only backend chain for greedy requests, stock single-block argmax, full-row export (label k2d)"
+  },
+  "patch_note": "the committed patches carry English comments: 9 of the 10 touched files are byte-identical to the measured revision, common/sampling.cpp differs only in the comment language of patch 01 and is identical after stripping comments. The source prepared by scripts/prepare-source.sh qwen4-a3b-fused was built again and measured (labels var-on, var-off)"
+ },
+ "build": {
+  "generator": "Ninja",
+  "cmake_args": [
+   "-DCMAKE_BUILD_TYPE=Release",
+   "-DBUILD_SHARED_LIBS=ON",
+   "-DCMAKE_CUDA_ARCHITECTURES=70",
+   "-DCMAKE_CUDA_COMPILER=/usr/local/cuda/bin/nvcc",
+   "-DGGML_CUDA=ON",
+   "-DGGML_CUDA_FA=ON",
+   "-DGGML_CUDA_GRAPHS=ON",
+   "-DGGML_CUDA_NCCL=ON",
+   "-DLLAMA_CURL=OFF",
+   "-DLLAMA_BUILD_TESTS=OFF",
+   "-DLLAMA_BUILD_EXAMPLES=OFF",
+   "-DLLAMA_BUILD_SERVER=ON",
+   "-DLLAMA_BUILD_TOOLS=ON",
+   "-DLLAMA_BUILD_MTMD=OFF",
+   "-DLLAMA_BUILD_UI=OFF",
+   "-DLLAMA_USE_PREBUILT_UI=ON",
+   "-DLLAMA_OPENSSL=ON"
+  ],
+  "cache_defaults_left_at_default": {
+   "GGML_NATIVE": "ON",
+   "GGML_CCACHE": "ON",
+   "GGML_BACKEND_DL": "OFF",
+   "GGML_SCHED_MAX_COPIES": "4"
+  },
+  "note": "scripts/build-sm70.sh keeps GGML_NATIVE=OFF and also builds test-backend-ops; the numbers in this file were not re-measured with that configuration",
+  "variant_rebuild": "fresh build directory from the prepared source, about 9 minutes with -j 48; the build number is 'unknown' because the upstream pin was cloned from a local mirror without its shallow marker"
+ },
+ "sha256": {
+  "Qwen4-35B-A3B-Uncensored-Q6_K.gguf": "ec86bd1014fd5b7fa216a745a90ccc67b9151f9e6be1cf022e2aa286f2e2db12",
+  "Qwen4-35B-A3B-Uncensored-Q6_K-f16hc.gguf": "5bb95f1dcaae7b1ae8e8d19fb5051565a784f0fa59a7b2b747688aa8aa19718d",
+  "Qwen4-35B-A3B-DFlash2-q8_0.gguf": "6378f515f01579be9fca6375ca2a8ec32992cee23195a8e4258d3f303992d855",
+  "variant llama-server": "937ce7e7a93600671a380196ea4be59c570c8835e1e461097a45305034d7138a",
+  "variant libllama-common.so.1.1.1": "2be6272ccfa61b36fa5de9ac25841a4cd6aa07606bded4d4dc3a455291cf68a8",
+  "variant libllama.so.1.1.1": "c2b7f91618963ab70b66ef35475bc25baee9139c9455455f1969ffc8b11b09b6",
+  "variant libggml-cuda.so.1.2.0": "8998f75c5171a99bc207f4d25e98533d68ac7198c2d69934736fa5e385230980",
+  "variant libggml-cpu.so.1.2.0": "6dccfa600a6e7450c13d15c4c3371c3715f3546a5f054c2539f9b414f308f605",
+  "variant libggml-base.so.1.2.0": "c3552acac07af46e0d7471d84e19b89dd655b89c7930b6db5bb07942c1e086d7",
+  "variant libggml.so.1.2.0": "48d4bf0beee9a670ab0159a83f68759f48546a5a12710bfe35f65b4f401fe30f",
+  "variant libllama-server-impl.so": "bef75511131b52036b3d2a0c679e75a8500192c529f8fed1d0f82a75e447dfc9"
+ },
+ "server_arguments": "-ngl 99 -sm layer -fa on -ctk q8_0 -ctv q8_0 -c 1048576 -b 8192 -ub 1024 -np 2 --spec-type draft-dflash2 --spec-draft-n-max 7 --spec-draft-device CUDA1 --backend-sampling --jinja",
+ "json_benchmark": {
+  "scope": "/v1/chat/completions, temperature 0, thinking disabled, five synthetic structured-output tasks, max_tokens 1024; decode rate and ms per step as reported by the server (predicted_ms / steps); backend sampling off means the argument was removed",
+  "labels": {
+   "k2base": "baseline revision on a test instance (separate port), backend sampling on",
+   "k2c": "revision e055a6b on a test instance, backend sampling on",
+   "k2d": "revision a0ea943 on a test instance, backend sampling on",
+   "k2e": "measured revision on a test instance, backend sampling on",
+   "prodk2e": "measured revision on the production port right after the switch (first requests after a cold start)",
+   "var-on": "binary rebuilt from scripts/prepare-source.sh qwen4-a3b-fused, test instance, backend sampling on",
+   "var-off": "binary rebuilt from scripts/prepare-source.sh qwen4-a3b-fused, test instance, backend sampling off",
+   "base-off": "baseline revision on a test instance, backend sampling off"
+  },
+  "rows": {
+   "k2base": {
+    "tasks": {
+     "json-tpl": {
+      "runs": 4,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       219.6,
+       221.8,
+       222.0,
+       222.1
+      ],
+      "ms_per_step": [
+       35.43,
+       35.44,
+       35.48,
+       35.83
+      ],
+      "mean_decode_tps": 221.4,
+      "mean_ms_per_step": 35.55,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "70c2beebdc07"
+      ]
+     },
+     "json-csv": {
+      "runs": 4,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       219.7,
+       219.8,
+       220.2,
+       220.6
+      ],
+      "ms_per_step": [
+       35.67,
+       35.73,
+       35.8,
+       35.82
+      ],
+      "mean_decode_tps": 220.1,
+      "mean_ms_per_step": 35.76,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d473d027ac8d"
+      ]
+     },
+     "json-gen": {
+      "runs": 4,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       156.9,
+       156.9,
+       157.0,
+       157.8
+      ],
+      "ms_per_step": [
+       34.85,
+       35.04,
+       35.05,
+       35.06
+      ],
+      "mean_decode_tps": 157.1,
+      "mean_ms_per_step": 35.0,
+      "tokens_per_step": 5.5,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "287db5770887"
+      ]
+     },
+     "json-schema": {
+      "runs": 4,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       183.3,
+       183.6,
+       184.1,
+       184.7
+      ],
+      "ms_per_step": [
+       41.65,
+       41.78,
+       41.88,
+       41.97
+      ],
+      "mean_decode_tps": 183.9,
+      "mean_ms_per_step": 41.82,
+      "tokens_per_step": 7.7,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d9aff1d72d68"
+      ]
+     },
+     "tool-calls": {
+      "runs": 4,
+      "max_tokens": [
+       969
+      ],
+      "decode_tps": [
+       223.9,
+       224.1,
+       224.5,
+       224.7
+      ],
+      "ms_per_step": [
+       35.31,
+       35.35,
+       35.4,
+       35.44
+      ],
+      "mean_decode_tps": 224.3,
+      "mean_ms_per_step": 35.37,
+      "tokens_per_step": 7.94,
+      "finish": [
+       "stop"
+      ],
+      "output_sha256_prefix": [
+       "2e8d08b33bf3"
+      ]
+     }
+    },
+    "geomean_decode_tps": 199.48,
+    "mean_ms_per_step": 36.7
+   },
+   "k2c": {
+    "tasks": {
+     "json-tpl": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       224.6
+      ],
+      "ms_per_step": [
+       35.03
+      ],
+      "mean_decode_tps": 224.6,
+      "mean_ms_per_step": 35.03,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "70c2beebdc07"
+      ]
+     },
+     "json-csv": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       222.6
+      ],
+      "ms_per_step": [
+       35.36
+      ],
+      "mean_decode_tps": 222.6,
+      "mean_ms_per_step": 35.36,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d473d027ac8d"
+      ]
+     },
+     "json-gen": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       158.8
+      ],
+      "ms_per_step": [
+       34.64
+      ],
+      "mean_decode_tps": 158.8,
+      "mean_ms_per_step": 34.64,
+      "tokens_per_step": 5.5,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "287db5770887"
+      ]
+     },
+     "json-schema": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       178.5
+      ],
+      "ms_per_step": [
+       43.09
+      ],
+      "mean_decode_tps": 178.5,
+      "mean_ms_per_step": 43.09,
+      "tokens_per_step": 7.7,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d9aff1d72d68"
+      ]
+     },
+     "tool-calls": {
+      "runs": 1,
+      "max_tokens": [
+       969
+      ],
+      "decode_tps": [
+       228.7
+      ],
+      "ms_per_step": [
+       34.7
+      ],
+      "mean_decode_tps": 228.7,
+      "mean_ms_per_step": 34.7,
+      "tokens_per_step": 7.94,
+      "finish": [
+       "stop"
+      ],
+      "output_sha256_prefix": [
+       "2e8d08b33bf3"
+      ]
+     }
+    },
+    "geomean_decode_tps": 200.5,
+    "mean_ms_per_step": 36.56
+   },
+   "k2d": {
+    "tasks": {
+     "json-tpl": {
+      "runs": 2,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       221.6,
+       223.2
+      ],
+      "ms_per_step": [
+       35.25,
+       35.5
+      ],
+      "mean_decode_tps": 222.4,
+      "mean_ms_per_step": 35.38,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "70c2beebdc07"
+      ]
+     },
+     "json-csv": {
+      "runs": 2,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       218.5,
+       219.0
+      ],
+      "ms_per_step": [
+       35.92,
+       36.01
+      ],
+      "mean_decode_tps": 218.8,
+      "mean_ms_per_step": 35.97,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d473d027ac8d"
+      ]
+     },
+     "json-gen": {
+      "runs": 2,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       155.2,
+       157.8
+      ],
+      "ms_per_step": [
+       34.86,
+       35.44
+      ],
+      "mean_decode_tps": 156.5,
+      "mean_ms_per_step": 35.15,
+      "tokens_per_step": 5.5,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "287db5770887"
+      ]
+     },
+     "json-schema": {
+      "runs": 2,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       183.2,
+       186.4
+      ],
+      "ms_per_step": [
+       41.27,
+       41.98
+      ],
+      "mean_decode_tps": 184.8,
+      "mean_ms_per_step": 41.63,
+      "tokens_per_step": 7.7,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d9aff1d72d68"
+      ]
+     },
+     "tool-calls": {
+      "runs": 2,
+      "max_tokens": [
+       969
+      ],
+      "decode_tps": [
+       222.1,
+       222.8
+      ],
+      "ms_per_step": [
+       35.61,
+       35.72
+      ],
+      "mean_decode_tps": 222.5,
+      "mean_ms_per_step": 35.67,
+      "tokens_per_step": 7.94,
+      "finish": [
+       "stop"
+      ],
+      "output_sha256_prefix": [
+       "2e8d08b33bf3"
+      ]
+     }
+    },
+    "geomean_decode_tps": 199.12,
+    "mean_ms_per_step": 36.76
+   },
+   "k2e": {
+    "tasks": {
+     "json-tpl": {
+      "runs": 2,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       233.1,
+       234.0
+      ],
+      "ms_per_step": [
+       33.62,
+       33.76
+      ],
+      "mean_decode_tps": 233.6,
+      "mean_ms_per_step": 33.69,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "70c2beebdc07"
+      ]
+     },
+     "json-csv": {
+      "runs": 2,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       231.9,
+       232.1
+      ],
+      "ms_per_step": [
+       33.9,
+       33.94
+      ],
+      "mean_decode_tps": 232.0,
+      "mean_ms_per_step": 33.92,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d473d027ac8d"
+      ]
+     },
+     "json-gen": {
+      "runs": 2,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       164.9,
+       166.1
+      ],
+      "ms_per_step": [
+       33.1,
+       33.36
+      ],
+      "mean_decode_tps": 165.5,
+      "mean_ms_per_step": 33.23,
+      "tokens_per_step": 5.5,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "287db5770887"
+      ]
+     },
+     "json-schema": {
+      "runs": 2,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       182.0,
+       187.7
+      ],
+      "ms_per_step": [
+       40.98,
+       42.26
+      ],
+      "mean_decode_tps": 184.9,
+      "mean_ms_per_step": 41.62,
+      "tokens_per_step": 7.7,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d9aff1d72d68"
+      ]
+     },
+     "tool-calls": {
+      "runs": 2,
+      "max_tokens": [
+       969
+      ],
+      "decode_tps": [
+       233.4,
+       236.0
+      ],
+      "ms_per_step": [
+       33.62,
+       34.0
+      ],
+      "mean_decode_tps": 234.7,
+      "mean_ms_per_step": 33.81,
+      "tokens_per_step": 7.94,
+      "finish": [
+       "stop"
+      ],
+      "output_sha256_prefix": [
+       "2e8d08b33bf3"
+      ]
+     }
+    },
+    "geomean_decode_tps": 207.98,
+    "mean_ms_per_step": 35.25
+   },
+   "prodk2e": {
+    "tasks": {
+     "json-tpl": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       232.0
+      ],
+      "ms_per_step": [
+       33.93
+      ],
+      "mean_decode_tps": 232.0,
+      "mean_ms_per_step": 33.93,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "70c2beebdc07"
+      ]
+     },
+     "json-csv": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       230.4
+      ],
+      "ms_per_step": [
+       34.15
+      ],
+      "mean_decode_tps": 230.4,
+      "mean_ms_per_step": 34.15,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d473d027ac8d"
+      ]
+     },
+     "json-gen": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       164.4
+      ],
+      "ms_per_step": [
+       33.46
+      ],
+      "mean_decode_tps": 164.4,
+      "mean_ms_per_step": 33.46,
+      "tokens_per_step": 5.5,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "287db5770887"
+      ]
+     },
+     "json-schema": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       185.0
+      ],
+      "ms_per_step": [
+       41.58
+      ],
+      "mean_decode_tps": 185.0,
+      "mean_ms_per_step": 41.58,
+      "tokens_per_step": 7.7,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d9aff1d72d68"
+      ]
+     },
+     "tool-calls": {
+      "runs": 1,
+      "max_tokens": [
+       969
+      ],
+      "decode_tps": [
+       234.3
+      ],
+      "ms_per_step": [
+       33.86
+      ],
+      "mean_decode_tps": 234.3,
+      "mean_ms_per_step": 33.86,
+      "tokens_per_step": 7.94,
+      "finish": [
+       "stop"
+      ],
+      "output_sha256_prefix": [
+       "2e8d08b33bf3"
+      ]
+     }
+    },
+    "geomean_decode_tps": 207.07,
+    "mean_ms_per_step": 35.4
+   },
+   "var-on": {
+    "tasks": {
+     "json-tpl": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       233.6
+      ],
+      "ms_per_step": [
+       33.68
+      ],
+      "mean_decode_tps": 233.6,
+      "mean_ms_per_step": 33.68,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "70c2beebdc07"
+      ]
+     },
+     "json-csv": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       232.5
+      ],
+      "ms_per_step": [
+       33.85
+      ],
+      "mean_decode_tps": 232.5,
+      "mean_ms_per_step": 33.85,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d473d027ac8d"
+      ]
+     },
+     "json-gen": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       165.3
+      ],
+      "ms_per_step": [
+       33.27
+      ],
+      "mean_decode_tps": 165.3,
+      "mean_ms_per_step": 33.27,
+      "tokens_per_step": 5.5,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "287db5770887"
+      ]
+     },
+     "json-schema": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       187.6
+      ],
+      "ms_per_step": [
+       40.99
+      ],
+      "mean_decode_tps": 187.6,
+      "mean_ms_per_step": 40.99,
+      "tokens_per_step": 7.7,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d9aff1d72d68"
+      ]
+     },
+     "tool-calls": {
+      "runs": 1,
+      "max_tokens": [
+       969
+      ],
+      "decode_tps": [
+       234.2
+      ],
+      "ms_per_step": [
+       33.88
+      ],
+      "mean_decode_tps": 234.2,
+      "mean_ms_per_step": 33.88,
+      "tokens_per_step": 7.94,
+      "finish": [
+       "stop"
+      ],
+      "output_sha256_prefix": [
+       "2e8d08b33bf3"
+      ]
+     }
+    },
+    "geomean_decode_tps": 208.56,
+    "mean_ms_per_step": 35.13
+   },
+   "var-off": {
+    "tasks": {
+     "json-tpl": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       222.4
+      ],
+      "ms_per_step": [
+       35.39
+      ],
+      "mean_decode_tps": 222.4,
+      "mean_ms_per_step": 35.39,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "70c2beebdc07"
+      ]
+     },
+     "json-csv": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       221.0
+      ],
+      "ms_per_step": [
+       35.61
+      ],
+      "mean_decode_tps": 221.0,
+      "mean_ms_per_step": 35.61,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d473d027ac8d"
+      ]
+     },
+     "json-gen": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       156.6
+      ],
+      "ms_per_step": [
+       35.12
+      ],
+      "mean_decode_tps": 156.6,
+      "mean_ms_per_step": 35.12,
+      "tokens_per_step": 5.5,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "287db5770887"
+      ]
+     },
+     "json-schema": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       182.3
+      ],
+      "ms_per_step": [
+       42.18
+      ],
+      "mean_decode_tps": 182.3,
+      "mean_ms_per_step": 42.18,
+      "tokens_per_step": 7.7,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d9aff1d72d68"
+      ]
+     },
+     "tool-calls": {
+      "runs": 1,
+      "max_tokens": [
+       969
+      ],
+      "decode_tps": [
+       222.6
+      ],
+      "ms_per_step": [
+       35.65
+      ],
+      "mean_decode_tps": 222.6,
+      "mean_ms_per_step": 35.65,
+      "tokens_per_step": 7.94,
+      "finish": [
+       "stop"
+      ],
+      "output_sha256_prefix": [
+       "2e8d08b33bf3"
+      ]
+     }
+    },
+    "geomean_decode_tps": 199.03,
+    "mean_ms_per_step": 36.79
+   },
+   "base-off": {
+    "tasks": {
+     "json-tpl": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       200.5
+      ],
+      "ms_per_step": [
+       39.24
+      ],
+      "mean_decode_tps": 200.5,
+      "mean_ms_per_step": 39.24,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "70c2beebdc07"
+      ]
+     },
+     "json-csv": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       202.2
+      ],
+      "ms_per_step": [
+       38.91
+      ],
+      "mean_decode_tps": 202.2,
+      "mean_ms_per_step": 38.91,
+      "tokens_per_step": 7.88,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d473d027ac8d"
+      ]
+     },
+     "json-gen": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       144.3
+      ],
+      "ms_per_step": [
+       38.12
+      ],
+      "mean_decode_tps": 144.3,
+      "mean_ms_per_step": 38.12,
+      "tokens_per_step": 5.5,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "287db5770887"
+      ]
+     },
+     "json-schema": {
+      "runs": 1,
+      "max_tokens": [
+       1024
+      ],
+      "decode_tps": [
+       183.3
+      ],
+      "ms_per_step": [
+       41.96
+      ],
+      "mean_decode_tps": 183.3,
+      "mean_ms_per_step": 41.96,
+      "tokens_per_step": 7.7,
+      "finish": [
+       "length"
+      ],
+      "output_sha256_prefix": [
+       "d9aff1d72d68"
+      ]
+     },
+     "tool-calls": {
+      "runs": 1,
+      "max_tokens": [
+       969
+      ],
+      "decode_tps": [
+       200.9
+      ],
+      "ms_per_step": [
+       39.49
+      ],
+      "mean_decode_tps": 200.9,
+      "mean_ms_per_step": 39.49,
+      "tokens_per_step": 7.94,
+      "finish": [
+       "stop"
+      ],
+      "output_sha256_prefix": [
+       "2e8d08b33bf3"
+      ]
+     }
+    },
+    "geomean_decode_tps": 184.8,
+    "mean_ms_per_step": 39.54
+   }
+  },
+  "output_identical_to_k2base_in_every_row": true
+ },
+ "attribution": {
+  "note": "ms per step on the four tasks that use backend sampling; k2c and var-on are single runs",
+  "rows": {
+   "json-tpl": {
+    "k2base": 35.55,
+    "hyper_connection_fusion_ms": -0.52,
+    "greedy_backend_sampling_ms": -1.34,
+    "total_ms": -1.86,
+    "total_decode_tps_change_percent": 5.5
+   },
+   "json-csv": {
+    "k2base": 35.76,
+    "hyper_connection_fusion_ms": -0.4,
+    "greedy_backend_sampling_ms": -1.44,
+    "total_ms": -1.84,
+    "total_decode_tps_change_percent": 5.4
+   },
+   "json-gen": {
+    "k2base": 35.0,
+    "hyper_connection_fusion_ms": -0.36,
+    "greedy_backend_sampling_ms": -1.41,
+    "total_ms": -1.77,
+    "total_decode_tps_change_percent": 5.3
+   },
+   "tool-calls": {
+    "k2base": 35.37,
+    "hyper_connection_fusion_ms": -0.67,
+    "greedy_backend_sampling_ms": -0.89,
+    "total_ms": -1.56,
+    "total_decode_tps_change_percent": 4.6
+   }
+  }
+ },
+ "backend_sampling_matrix": {
+  "note": "geometric mean decode tok/s over the five tasks and mean ms per step",
+  "qwen4-a3b": {
+   "on": [
+    199.48,
+    36.7
+   ],
+   "off": [
+    184.8,
+    39.54
+   ]
+  },
+  "qwen4-a3b-fused": {
+   "on": [
+    208.56,
+    35.13
+   ],
+   "off": [
+    199.03,
+    36.79
+   ]
+  },
+  "note_2": "[geometric mean decode tok/s, mean ms per step]; k2base is 4 runs, the other three cells are 1 run"
+ },
+ "backend_sampling_off_attribution": {
+  "note": "ms per step on the four tasks that use backend sampling when it is on; single runs. With backend sampling off the CPU greedy fast path of patch 01 runs for the first time in the fused stack",
+  "rows": {
+   "json-tpl": {
+    "qwen4-a3b": 39.24,
+    "qwen4-a3b-fused": 35.39,
+    "ms": -3.85,
+    "decode_tps_change_percent": 10.9
+   },
+   "json-csv": {
+    "qwen4-a3b": 38.91,
+    "qwen4-a3b-fused": 35.61,
+    "ms": -3.3,
+    "decode_tps_change_percent": 9.3
+   },
+   "json-gen": {
+    "qwen4-a3b": 38.12,
+    "qwen4-a3b-fused": 35.12,
+    "ms": -3.0,
+    "decode_tps_change_percent": 8.5
+   },
+   "tool-calls": {
+    "qwen4-a3b": 39.49,
+    "qwen4-a3b-fused": 35.65,
+    "ms": -3.84,
+    "decode_tps_change_percent": 10.8
+   }
+  }
+ },
+ "output_identity": {
+  "note": "first 12 hex digits of SHA-256 over the generated text, max_tokens 1024",
+  "hashes": {
+   "json-tpl": [
+    "70c2beebdc07"
+   ],
+   "json-csv": [
+    "d473d027ac8d"
+   ],
+   "json-gen": [
+    "287db5770887"
+   ],
+   "json-schema": [
+    "d9aff1d72d68"
+   ],
+   "tool-calls": [
+    "2e8d08b33bf3"
+   ]
+  },
+  "identical_in_every_measured_row": true
+ },
+ "correctness": {
+  "sampling_check": {
+   "tool": "same five prompts and three settings as benchmarks/qwen4_a3b_sampling_check.py (greedy, greedy + repetition penalty, seeded sampling)",
+   "prompts": 5,
+   "settings": 3,
+   "result": "text identical to the baseline revision for the measured revision (test instance and production port) and for the rebuilt variant with backend sampling on and off"
+  },
+  "seeded_sampling_repeat": "identical",
+  "logprobs_and_json_schema_requests": "valid",
+  "concurrency": {
+   "requests": 3,
+   "slots": 2,
+   "result": "outputs identical to the baseline revision; the CSV task has two variants (39 and 40 steps) that the baseline also produces from run to run"
+  },
+  "argmax_kernel": "compiled on its own and compared with a CPU reference: random values, all equal, several tied maxima, NaN, all -inf, uneven chunks, several rows",
+  "tie_breaking": "equal maxima resolve to the smaller index; the upstream kernel does not guarantee this"
+ },
+ "estimate_vs_actual": [
+  "the greedy backend sampling was estimated at about 3 ms per step and delivered 1.3 to 1.4 ms: the idle time after the output head is not CPU sampling time, it overlaps the sampling kernels on the GPU",
+  "the argmax-only chain with the stock single-block argmax and the full-row export (k2d) was level with the baseline (36.76 versus 36.70 ms per step); the gain needs the multi-block argmax and the narrowed export",
+  "patch 01 of the 2026-12-07 profile has a CPU greedy fast path that never ran in llama-server: its condition required an empty end-of-generation bias table and the server always passes one; with the fused stack the path runs when backend sampling is off (base-off versus var-off)"
+ ],
+ "remaining": [
+  "5.04 ms per step with both GPUs idle: 1.5 ms after the draft head, 1.6 ms inside the target forward, 1.9 ms between the output head and the draft forward; CPU-side submission and synchronisation",
+  "the eight argmax nodes are eight separate kernel pairs (about 0.1 ms per step) and pad_f32 costs 35 us per step when every position has an output",
+  "dense quantized matmul 9.4 ms and F16/F32 matmul 4.6 ms per step, unchanged"
+ ],
+ "evidence_limits": [
+  "temperature 0 requests only: sampled requests, grammar requests and requests with logprobs or penalties do not use the greedy backend sampling path",
+  "the json_schema task uses CPU sampling and varies by about 3 percent between runs; its +0.5 percent is not significant",
+  "prefill and long context were not measured again; the kernel fusion also applies to the prefill graph",
+  "baseline 4 runs, measured revision 2 runs plus 1 run on the production port, rebuilt variant 1 run per configuration; the attribution uses a single run of the hyper-connection-only revision",
+  "the unmerged upstream PR #33695 was measured at one revision only"
+ ]
+}

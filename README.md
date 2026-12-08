@@ -23,7 +23,7 @@ server arguments, and a documented rollback.
 | [2026-10-01 communication](docs/benchmark-dual-v100-2026-10-01.zh-CN.md) | matched precision, same production profile | +4.01% @ 32K, +3.04% @ 128K, +3.88% @ 255K decode |
 | [2026-08-16 operator](docs/benchmark-2026-08-16.zh-CN.md) | split `1,1`, 262144 ctx, Flash Attention, F16 KV, MTP draft 3 | 57.677 / 62.421 tok/s short / 71K vs 57.400 / 61.747 baseline |
 | [single V100](docs/benchmark-sm70-tuning-2026-08-18.zh-CN.md) | Q4_K_M, 262144 ctx, Q4_0 KV, MTP draft 1, 1380 MHz | 44.201 tok/s short; **13.001** tok/s @ 255K with SM70 GQA×2 (+3.04%) |
-| [Qwen4-35B-A3B / DFlash2](docs/qwen4-35b-a3b-dual-v100-2026-12-07.zh-CN.md) | Uncensored Q6_K with F16 hyper-connection tensors, layer split over two V100 PCIe 32 GiB, DFlash2 draft 7 on the second card, 2 × 512K slots, Q8_0 KV, backend sampling | **197.7** decode tok/s on structured-output tasks (2.8× no speculation, +18% over baseline + DFlash2); **2665** / **1901** prefill and **126** / **105** decode tok/s @ 8K / 64K with `-ub 2048`; 287 tok/s for two concurrent requests |
+| [Qwen4-35B-A3B / DFlash2](docs/qwen4-35b-a3b-dual-v100-2026-12-07.zh-CN.md) with the [fused follow-up](docs/qwen4-35b-a3b-fused-2026-12-08.zh-CN.md) | Uncensored Q6_K with F16 hyper-connection tensors, layer split over two V100 PCIe 32 GiB, DFlash2 draft 7 on the second card, 2 × 512K slots, Q8_0 KV, backend sampling | **208.0** decode tok/s on structured-output tasks with `qwen4-a3b-fused` (2.9× no speculation, +24% over baseline + DFlash2); **2665** / **1901** prefill and **126** / **105** decode tok/s @ 8K / 64K with `-ub 2048`, and 287 tok/s for two concurrent requests, all three on the first stack |
 | [Inkling / DSpark](docs/inkling-v100-2026-11-30.zh-CN.md) | Inkling 2 Mini Unbound v3 Q4_K_M, one replica per V100 PCIe 32 GiB, 262144 ctx, F16 KV, DSpark draft 3 | Both cards accepted 261,120 cold input + 16 output tokens each: **447–455** prefill / **52.8–53.3** decode tok/s per card |
 
 DFlash2 was A/B'd against MTP on the Qwen fixture (607.82 prompt / 33.00
@@ -74,6 +74,8 @@ Single-V100 Docker profile: `./scripts/deploy-single-v100-docker.sh`.
 
 For Inkling, use [the separate source pin, SM70 build, and replica runner](docs/inkling-v100-2026-11-30.zh-CN.md).
 For Qwen4-35B-A3B, use [its source pin, SM70 build, and dual-card runner](docs/qwen4-35b-a3b-dual-v100-2026-12-07.zh-CN.md).
+The faster [`qwen4-a3b-fused`](docs/qwen4-35b-a3b-fused-2026-12-08.zh-CN.md) stack uses the same
+runner with `LLAMA_SERVER=.work/build-qwen4-a3b-fused/bin/llama-server`.
 
 Remote build, default host `WZU_Server`:
 
@@ -109,7 +111,8 @@ python3 benchmarks/generate_repeated_prompt.py \
 | `sm70-tuning` | FA/GDN launch geometry knobs; opt-in two-query-head GQA path (`GGML_CUDA_FATTN_VEC_GQA_HEADS=2`) |
 | `inkling-v100` | independent upstream pin, Volta indexed FA and narrow-row pad, SM70 MoE prefill/decode and DSpark greedy graph |
 | `qwen4-a3b-baseline` | independent upstream pin (a revision of PR #33695 with Qwen4 DFlash2 support), no patches |
-| `qwen4-a3b` | the same pin plus a greedy sampling fast path and parallel sampling of speculative verification batches; only active without `--backend-sampling` |
+| `qwen4-a3b` | the same pin plus parallel sampling of speculative verification batches (and a greedy CPU fast path that `llama-server` requests never trigger); only active without `--backend-sampling` |
+| `qwen4-a3b-fused` | `qwen4-a3b` plus hyper-connection small-kernel fusion, argmax-only backend sampling for greedy chains with a multi-block CUDA ARGMAX, and a narrowed token export; +4.3% decode at temperature 0 |
 
 `safe` is byte-identical to the pinned baseline; `operator` changes
 floating-point reduction order and is covered by CUDA-versus-CPU reference

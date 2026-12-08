@@ -22,3 +22,11 @@ headers of two upstream proposals: Flo5k5's indexed-bias FA MMA support
 (`871a099f86d2d028f7f008d8b08177747416c7fd`) and realugbun's narrow-row CUDA
 pad (`0f6ac0c9c448f4f3cf21e2b34ced133fc406593e`). The last overlay adds the
 lab's SM70 MoE and DSpark work on top of that pinned stack.
+
+The `qwen4-a3b-fused` stack adds three patches on top of `qwen4-a3b`.
+`02-argmax-multiblock.patch` forward-ports the multi-block CUDA ARGMAX of PR
+#26812 (the first component of `safe.patch`) to the Qwen4 pin; the ported
+version breaks ties in favour of the smaller index. The greedy backend
+sampling and the hyper-connection kernel fusion patches were written for this
+lab on the backend-sampling interface of PR #33695; they are not taken from an
+upstream proposal.

@@ -31,8 +31,15 @@ case "$VARIANT" in
             "$ROOT/patches/inkling-v100/03-sm70-moe-dspark.patch"
         )
         ;;
+    qwen4-a3b-baseline)
+        LLAMA_CPP_COMMIT=$QWEN4_LLAMA_CPP_COMMIT
+        ;;
+    qwen4-a3b)
+        LLAMA_CPP_COMMIT=$QWEN4_LLAMA_CPP_COMMIT
+        PATCHES+=("$ROOT/patches/qwen4-a3b/01-parallel-verification-sampling.patch")
+        ;;
     *)
-        echo "usage: $0 {baseline|safe|operator|operator-subvocab|operator-subvocab-tuning|inkling-v100} [destination]" >&2
+        echo "usage: $0 {baseline|safe|operator|operator-subvocab|operator-subvocab-tuning|inkling-v100|qwen4-a3b-baseline|qwen4-a3b} [destination]" >&2
         exit 2
         ;;
 esac

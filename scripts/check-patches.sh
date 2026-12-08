@@ -51,3 +51,21 @@ if build["upstream"] != variant["upstream_commit"] or build["patch_sha256"].spli
     sys.exit("Inkling build metadata differs from the manifest (upstream pin or patch hashes)")
 PY
 echo "OK: inkling-v100 stack and manifest"
+
+# The Qwen4 profile has its own pin: check the unpatched baseline and the candidate against the manifest.
+for VARIANT in qwen4-a3b-baseline qwen4-a3b; do
+    "$ROOT/scripts/prepare-source.sh" "$VARIANT" "$TMP/$VARIANT"
+    python3 - "$ROOT/patches/manifest.json" "$TMP/$VARIANT/.dual-v100-build" "$VARIANT" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1]) as f:
+    variant = json.load(f)["variants"][sys.argv[3]]
+with open(sys.argv[2]) as f:
+    build = dict(line.rstrip("\n").split("=", 1) for line in f)
+hashes = [] if build["patch_sha256"] == "none" else build["patch_sha256"].split(",")
+if build["upstream"] != variant["upstream_commit"] or hashes != variant["sha256"]:
+    sys.exit("%s build metadata differs from the manifest (upstream pin or patch hashes)" % sys.argv[3])
+PY
+    echo "OK: $VARIANT stack and manifest"
+done

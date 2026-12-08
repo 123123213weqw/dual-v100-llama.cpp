@@ -1,0 +1,288 @@
+diff --git a/common/sampling.cpp b/common/sampling.cpp
+index 078bfd9..971bb66 100644
+--- a/common/sampling.cpp
++++ b/common/sampling.cpp
+@@ -12,7 +12,12 @@
+ #include <climits>
+ #include <cmath>
+ #include <cstring>
++#include <memory>
++#include <atomic>
++#include <condition_variable>
++#include <mutex>
+ #include <random>
++#include <thread>
+ #include <unordered_map>
+ #include <vector>
+ 
+@@ -165,6 +170,68 @@ struct common_sampler {
+         cur_p = { cur.data(), cur.size(), -1, false };
+     }
+ 
++    // true when the sampling chain cannot change the argmax of the raw logits: no grammar, no reasoning budget,
++    // no backend sampling, no caller that needs the candidates (n_probs), temperature 0, and none of the
++    // distribution-shaping samplers active. The chain would then return the argmax of the raw logits.
++    // In other words: the token at each position depends only on the logits at that position, not on the
++    // tokens accepted before it. No grammar, reasoning budget or backend sampling, penalties and DRY are
++    // off, and the chain ends in a greedy step rather than a draw from a distribution.
++    bool is_position_independent() const {
++        const auto & p = params;
++        if (grmr || rbudget || p.backend_sampling || p.n_probs != 0) {
++            return false;
++        }
++        const bool greedy_tail = !p.samplers.empty() &&
++            ((p.samplers.back() == COMMON_SAMPLER_TYPE_TEMPERATURE && p.temp == 0.0f && p.dynatemp_range == 0.0f) ||
++             (p.samplers.back() == COMMON_SAMPLER_TYPE_TOP_K && p.top_k == 1));
++        if (!greedy_tail || p.mirostat != 0 || p.adaptive_target >= 0.0f) {
++            return false;
++        }
++        for (const auto & s : p.samplers) {
++            // infill and adaptive-p carry their own cross-position state or randomness
++            if (s == COMMON_SAMPLER_TYPE_INFILL || s == COMMON_SAMPLER_TYPE_ADAPTIVE_P) {
++                return false;
++            }
++        }
++        return p.penalty_repeat == 1.0f && p.penalty_freq == 0.0f && p.penalty_present == 0.0f
++            && p.dry_multiplier == 0.0f && p.xtc_probability == 0.0f;
++    }
++
++    bool is_pure_greedy() const {
++        const auto & p = params;
++
++        return !grmr && !rbudget && !p.backend_sampling && p.n_probs == 0
++            && p.temp <= 0.0f && p.dynatemp_range <= 0.0f
++            && p.mirostat == 0 && p.adaptive_target < 0.0f
++            && p.penalty_repeat == 1.0f && p.penalty_freq == 0.0f && p.penalty_present == 0.0f
++            && p.dry_multiplier == 0.0f
++            && p.xtc_probability == 0.0f && p.typ_p >= 1.0f && p.top_n_sigma < 0.0f
++            && p.logit_bias.empty() && p.logit_bias_eog.empty();
++    }
++
++    // argmax over the raw logits: skips the full-vocabulary candidate array, the softmax and the rest of the chain.
++    // This is the per-position cost of greedy speculative verification on the CPU.
++    llama_token sample_greedy(struct llama_context * ctx, int idx) {
++        const auto * logits = llama_get_logits_ith(ctx, idx);
++        GGML_ASSERT(logits != nullptr);
++
++        const llama_token n_vocab = llama_vocab_n_tokens(llama_model_get_vocab(llama_get_model(ctx)));
++
++        llama_token best = 0;
++        for (llama_token i = 1; i < n_vocab; i++) {
++            if (logits[i] > logits[best]) {
++                best = i;
++            }
++        }
++
++        // keep the candidate container consistent for callers that inspect it: one candidate, the selected one
++        cur.resize(1);
++        cur[0] = llama_token_data{ best, logits[best], 1.0f };
++        cur_p = { cur.data(), 1, 0, true };
++
++        return best;
++    }
++
+     common_time_meas tm() {
+         return common_time_meas(t_total_us, params.no_perf);
+     }
+@@ -611,9 +678,7 @@ struct llama_sampler * common_sampler_get(const struct common_sampler * gsmpl) {
+     return gsmpl->chain;
+ }
+ 
+-llama_token common_sampler_sample(struct common_sampler * gsmpl, struct llama_context * ctx, int idx, bool grammar_first) {
+-    llama_synchronize(ctx);
+-
++static llama_token common_sampler_sample_impl(struct common_sampler * gsmpl, struct llama_context * ctx, int idx, bool grammar_first) {
+     // start measuring sampling time after the llama_context synchronization in order to not measure any ongoing async operations
+     const auto tm = gsmpl->tm();
+ 
+@@ -624,6 +689,11 @@ llama_token common_sampler_sample(struct common_sampler * gsmpl, struct llama_co
+     auto & chain = gsmpl->chain;
+     auto & cur_p = gsmpl->cur_p; // initialized by set_logits
+ 
++    // pure greedy: the chain would return the argmax of the raw logits, so skip the candidate array and the chain
++    if (gsmpl->is_pure_greedy()) {
++        return gsmpl->sample_greedy(ctx, idx);
++    }
++
+     gsmpl->set_logits(ctx, idx);
+ 
+     // Check if a backend sampler has already sampled a token in which case we
+@@ -695,6 +765,120 @@ llama_token common_sampler_sample(struct common_sampler * gsmpl, struct llama_co
+     return id;
+ }
+ 
++llama_token common_sampler_sample(struct common_sampler * gsmpl, struct llama_context * ctx, int idx, bool grammar_first) {
++    llama_synchronize(ctx);
++
++    return common_sampler_sample_impl(gsmpl, ctx, idx, grammar_first);
++}
++
++namespace {
++
++// all positions of one verification batch, handed to the parallel sampling pool as a single job. The main
++// thread and the workers share ownership through a shared_ptr, so nothing dangles if the main thread
++// returns while a worker still holds the job.
++struct common_sample_batch {
++    llama_context *                    ctx;
++    const std::vector<int> *           idxs;
++    common_params_sampling             params;   // sampling params copy, each worker builds its own chain from it
++    int                                n;
++    uint64_t                           seq = 0;  // batch sequence number, a worker handles each batch only once
++    std::atomic<int>                   next = 0;
++    std::atomic<int>                   done = 0;
++    // the next three members are indexed by the value of idx
++    std::vector<llama_token>           tokens;
++    std::vector<std::vector<llama_token_data>> cands;
++    std::vector<llama_token_data_array>       cand_p;
++};
++
++// process the positions that are not claimed yet with the given sampler, until all of them are done
++void common_sample_batch_run(common_sample_batch & job, common_sampler * ws) {
++    for (;;) {
++        const int k = job.next.fetch_add(1);
++        if (k >= job.n) {
++            break;
++        }
++        const int idx = (*job.idxs)[k];
++        job.tokens[idx] = common_sampler_sample_impl(ws, job.ctx, idx, false);
++        const llama_token_data_array & cp = ws->cur_p;
++        job.cands[idx].assign(cp.data, cp.data + cp.size);
++        job.cand_p[idx] = cp;
++        job.done.fetch_add(1);
++    }
++}
++
++struct common_sampler_deleter {
++    void operator()(common_sampler * gsmpl) const {
++        common_sampler_free(gsmpl);
++    }
++};
++
++// persistent thread pool. Each thread owns an independent sampling chain (same parameters as the main
++// thread) and shares no state with the other samplers.
++// Deliberately never joined: a thread that is still waiting for work cannot be joined at process exit.
++class common_sample_pool {
++  public:
++    static void run(const std::shared_ptr<common_sample_batch> & job, common_sampler * ws_main) {
++        static common_sample_pool * pool = new common_sample_pool;
++        // one batch at a time (concurrent callers from several slots queue up)
++        std::lock_guard<std::mutex> run_lock(pool->run_mutex);
++        pool->start(job->n - 1);
++        {
++            std::lock_guard<std::mutex> lock(pool->mutex);
++            job->seq = ++pool->seq;
++            pool->current = job;
++        }
++        pool->cv.notify_all();
++        common_sample_batch_run(*job, ws_main);
++        std::unique_lock<std::mutex> lock(pool->mutex);
++        pool->cv_done.wait(lock, [&job] { return job->done.load() == job->n; });
++        pool->current = nullptr;
++    }
++
++  private:
++    void start(int n) {
++        std::lock_guard<std::mutex> lock(mutex);
++        while (n_threads.load() < n) {
++            std::thread(&common_sample_pool::worker, this).detach();
++            n_threads.fetch_add(1);
++        }
++    }
++
++    void worker() {
++        std::unique_ptr<common_sampler, common_sampler_deleter> ws;
++        const llama_model * ws_model = nullptr;
++        uint64_t last_seq = 0;
++        for (;;) {
++            std::shared_ptr<common_sample_batch> job;
++            {
++                std::unique_lock<std::mutex> lock(mutex);
++                cv.wait(lock, [this, last_seq] { return current != nullptr && current->seq != last_seq; });
++                job = current;
++                last_seq = job->seq;
++            }
++            const llama_model * model = llama_get_model(job->ctx);
++            if (!ws || ws_model != model) {
++                ws.reset(common_sampler_init(model, job->params));
++                ws_model = model;
++            }
++            common_sample_batch_run(*job, ws.get());
++            std::lock_guard<std::mutex> lock(mutex);
++            if (job->done.load() == job->n) {
++                cv_done.notify_one();
++            }
++        }
++    }
++
++    std::mutex                              run_mutex;
++    std::mutex                              mutex;
++    std::condition_variable                 cv;
++    std::condition_variable                 cv_done;
++    std::atomic<int>                        n_threads{0};
++    uint64_t                                seq = 0;
++    std::shared_ptr<common_sample_batch>    current;
++};
++
++} // namespace
++
+ std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sampler * gsmpl, struct llama_context * ctx, const std::vector<int> & idxs, const llama_tokens & draft, bool grammar_first) {
+     GGML_ASSERT(idxs.size() == draft.size() + 1 && "idxs.size() must be draft.size() + 1");
+ 
+@@ -703,9 +887,33 @@ std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sample
+ 
+     const llama_vocab * vocab = llama_model_get_vocab(llama_get_model(ctx));
+ 
++    // when the positions do not depend on each other, sample the whole batch in parallel first. The position
++    // at which the draft will mismatch is not known in advance, so all of them are sampled.
++    auto pre = std::make_shared<common_sample_batch>();
++    const bool parallel = !grammar_first && gsmpl->is_position_independent();
++    if (parallel) {
++        pre->ctx    = ctx;
++        pre->idxs   = &idxs;
++        pre->params = gsmpl->params;
++        pre->n      = int(idxs.size());
++        int n_idx = 0;
++        for (const int idx : idxs) {
++            n_idx = std::max(n_idx, idx + 1);
++        }
++        pre->tokens.resize(n_idx, LLAMA_TOKEN_NULL);
++        pre->cands.resize(n_idx);
++        pre->cand_p.resize(n_idx, llama_token_data_array{nullptr, 0, -1, false});
++
++        // the first call to a llama_context getter arranges the outputs into their final order (a side effect
++        // that is not thread-safe), so trigger it once on the main thread: the calls made by the workers then
++        // only read
++        llama_get_logits_ith(ctx, idxs[0]);
++        common_sample_pool::run(pre, gsmpl);
++    }
++
+     size_t i = 0;
+     for (; i < draft.size(); i++) {
+-        const llama_token id = common_sampler_sample(gsmpl, ctx, idxs[i], grammar_first);
++        const llama_token id = parallel ? pre->tokens[idxs[i]] : common_sampler_sample(gsmpl, ctx, idxs[i], grammar_first);
+ 
+         common_sampler_accept(gsmpl, id, true);
+ 
+@@ -719,13 +927,21 @@ std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sample
+     }
+ 
+     if (i == draft.size()) {
+-        const llama_token id = common_sampler_sample(gsmpl, ctx, idxs[i], grammar_first);
++        const llama_token id = parallel ? pre->tokens[idxs[i]] : common_sampler_sample(gsmpl, ctx, idxs[i], grammar_first);
+ 
+         common_sampler_accept(gsmpl, id, true);
+ 
+         result.push_back(id);
+     }
+ 
++    if (parallel) {
++        // the candidate array of the main sampler points at the last position used, same as with serial sampling
++        const int idx = idxs[i];
++        gsmpl->cur = pre->cands[idx];
++        pre->cand_p[idx].data = gsmpl->cur.data();
++        gsmpl->cur_p = pre->cand_p[idx];
++    }
++
+     return result;
+ }
+ 

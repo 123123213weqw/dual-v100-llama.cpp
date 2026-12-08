@@ -7,7 +7,7 @@ shift 2
 
 root=${SINGLE_V100_RESULT_ROOT:-/home/wzu/models/Qwen3.8-27B-GGUF/single-v100-ab-20260817}
 model_root=${MODEL_ROOT:-/home/wzu/models/Qwen3.8-27B-GGUF}
-repo_root=${REPO_ROOT:-$HOME/codex-build/dual-v100-llama.cpp/repo}
+repo_root=${REPO_ROOT:-$HOME/codex-build/qwen-v100-llama.cpp/repo}
 bin_root=${BIN_ROOT:-$model_root/operator-ab-20260816/$bin_variant/bin}
 container=${CONTAINER_NAME:-qwen38-q4-single-ab}
 n_predict=${N_PREDICT:-384}

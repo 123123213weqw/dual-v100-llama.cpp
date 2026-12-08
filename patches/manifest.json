@@ -78,6 +78,25 @@
         "sm70-inkling-decode-and-dspark-greedy-graph"
       ]
     },
+    "qwen4-a3b-baseline": {
+      "upstream_commit": "8e86d543c8aa4eec47596480d769102894ec3e05",
+      "files": [],
+      "sha256": [],
+      "components": []
+    },
+    "qwen4-a3b": {
+      "upstream_commit": "8e86d543c8aa4eec47596480d769102894ec3e05",
+      "files": [
+        "qwen4-a3b/01-parallel-verification-sampling.patch"
+      ],
+      "sha256": [
+        "7cf49c6eaa694e4da4615a9c8cf6aadea050c3ac4718753b1617b9a1b3c2a199"
+      ],
+      "components": [
+        "greedy-sampling-fast-path",
+        "parallel-verification-batch-sampling"
+      ]
+    },
     "production-current-2026-08-29": {
       "file": "production-current-2026-08-29.patch",
       "sha256": "b0a18fc0d16f8283665c57cc3136b461142f308ed71e5451fc1f3f704cc513ab",

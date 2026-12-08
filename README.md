@@ -2,8 +2,9 @@
 
 Reproducible `llama.cpp` kernel and runtime lab for **two NVIDIA Tesla V100
 GPUs (SM70)**. The target workload is single-user, long-context decode with
-tensor parallelism (Qwen3.8-27B) or independent replicas (Inkling 2 Mini).
-**Edge0-145B** is planned.
+tensor parallelism (Qwen3.8-27B), a layer split plus a DFlash2 draft
+(Qwen4-35B-A3B), or independent replicas (Inkling 2 Mini). **Edge0-145B** is
+planned.
 
 This is a thin patch and benchmark layer over a pinned upstream revision, not a
 permanent fork: every performance claim ships with a commit pin, identical
@@ -22,10 +23,14 @@ server arguments, and a documented rollback.
 | [2026-10-01 communication](docs/benchmark-dual-v100-2026-10-01.zh-CN.md) | matched precision, same production profile | +4.01% @ 32K, +3.04% @ 128K, +3.88% @ 255K decode |
 | [2026-08-16 operator](docs/benchmark-2026-08-16.zh-CN.md) | split `1,1`, 262144 ctx, Flash Attention, F16 KV, MTP draft 3 | 57.677 / 62.421 tok/s short / 71K vs 57.400 / 61.747 baseline |
 | [single V100](docs/benchmark-sm70-tuning-2026-08-18.zh-CN.md) | Q4_K_M, 262144 ctx, Q4_0 KV, MTP draft 1, 1380 MHz | 44.201 tok/s short; **13.001** tok/s @ 255K with SM70 GQA×2 (+3.04%) |
+| [Qwen4-35B-A3B / DFlash2](docs/qwen4-35b-a3b-dual-v100-2026-12-07.zh-CN.md) | Uncensored Q6_K with F16 hyper-connection tensors, layer split over two V100 PCIe 32 GiB, DFlash2 draft 7 on the second card, 2 × 512K slots, Q8_0 KV, backend sampling | **197.7** decode tok/s on structured-output tasks (2.8× no speculation, +18% over baseline + DFlash2); **2665** / **1901** prefill and **126** / **105** decode tok/s @ 8K / 64K with `-ub 2048`; 287 tok/s for two concurrent requests |
 | [Inkling / DSpark](docs/inkling-v100-2026-11-30.zh-CN.md) | Inkling 2 Mini Unbound v3 Q4_K_M, one replica per V100 PCIe 32 GiB, 262144 ctx, F16 KV, DSpark draft 3 | Both cards accepted 261,120 cold input + 16 output tokens each: **447–455** prefill / **52.8–53.3** decode tok/s per card |
 
 DFlash2 was A/B'd against MTP on the Qwen fixture (607.82 prompt / 33.00
-decode tok/s) and lost, so MTP stays the Qwen default. Summaries live in
+decode tok/s) and lost, so MTP stays the Qwen3.8-27B default. On
+Qwen4-35B-A3B it is the other way round: DFlash2 gives 2.4× over no
+speculation and the MTP draft does not fit at long context, see the
+[Qwen4 profile](docs/qwen4-35b-a3b-dual-v100-2026-12-07.zh-CN.md). Summaries live in
 [`results/`](results/), and the production communication overlay is
 [`config/sm70-matched-allreduce.sh`](config/sm70-matched-allreduce.sh).
 
@@ -68,6 +73,7 @@ CONFIG=.env BUILD_DIR=.work/build-operator-subvocab ./scripts/run-server.sh
 Single-V100 Docker profile: `./scripts/deploy-single-v100-docker.sh`.
 
 For Inkling, use [the separate source pin, SM70 build, and replica runner](docs/inkling-v100-2026-11-30.zh-CN.md).
+For Qwen4-35B-A3B, use [its source pin, SM70 build, and dual-card runner](docs/qwen4-35b-a3b-dual-v100-2026-12-07.zh-CN.md).
 
 Remote build, default host `WZU_Server`:
 
@@ -102,6 +108,8 @@ python3 benchmarks/generate_repeated_prompt.py \
 | `mtp-subvocab` | optional MTP-only proposal-head slice (`LLAMA_MTP_SUBVOCAB=131072`) with full-vocabulary target verification |
 | `sm70-tuning` | FA/GDN launch geometry knobs; opt-in two-query-head GQA path (`GGML_CUDA_FATTN_VEC_GQA_HEADS=2`) |
 | `inkling-v100` | independent upstream pin, Volta indexed FA and narrow-row pad, SM70 MoE prefill/decode and DSpark greedy graph |
+| `qwen4-a3b-baseline` | independent upstream pin (a revision of PR #33695 with Qwen4 DFlash2 support), no patches |
+| `qwen4-a3b` | the same pin plus a greedy sampling fast path and parallel sampling of speculative verification batches; only active without `--backend-sampling` |
 
 `safe` is byte-identical to the pinned baseline; `operator` changes
 floating-point reduction order and is covered by CUDA-versus-CPU reference

@@ -7,3 +7,8 @@ LLAMA_CPP_LATEST_VERIFIED=4df29be4f4c3673f428170fda944a5b19f743bb8
 
 # Independent pin for the Inkling / DSpark SM70 replica profile.
 INKLING_LLAMA_CPP_COMMIT=16973692154704aff30c0441d2a6946ba461cece
+
+# Independent pin for the Qwen4-35B-A3B / DFlash2 dual-V100 profile. This is a
+# revision of the unmerged upstream PR #33695 (Qwen4 DFlash2 support), so it is
+# not on master.
+QWEN4_LLAMA_CPP_COMMIT=8e86d543c8aa4eec47596480d769102894ec3e05

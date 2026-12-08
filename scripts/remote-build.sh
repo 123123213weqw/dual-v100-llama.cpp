@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 VARIANT=${1:-operator}
 REMOTE=${REMOTE:-WZU_Server}
-REMOTE_ROOT=${REMOTE_ROOT:-'~/codex-build/dual-v100-llama.cpp'}
+REMOTE_ROOT=${REMOTE_ROOT:-'~/codex-build/qwen-v100-llama.cpp'}
 CUDA_IMAGE=${CUDA_IMAGE:-nvidia/cuda:12.8.1-cudnn-devel-ubuntu22.04}
 REMOTE_CMAKE_ROOT=${REMOTE_CMAKE_ROOT:-/home/wzu/tools/cmake-3.31.6}
 

@@ -1,4 +1,4 @@
-# dual-v100-llama.cpp
+# qwen-v100-llama.cpp
 
 Reproducible `llama.cpp` kernel and runtime lab for **two NVIDIA Tesla V100
 GPUs (SM70)**. The target workload is single-user, long-context decode with
@@ -11,7 +11,7 @@ permanent fork: every performance claim ships with a commit pin, identical
 server arguments, and a documented rollback.
 
 > **Want a different GPU, model, or quantization covered?**
-> [Open an issue](https://github.com/123123213weqw/dual-v100-llama.cpp/issues/new)
+> [Open an issue](https://github.com/123123213weqw/qwen-v100-llama.cpp/issues/new)
 > and describe what you want to run — see
 > [Requesting support](#requesting-support).
 

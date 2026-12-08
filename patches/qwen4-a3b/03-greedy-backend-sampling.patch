@@ -1,0 +1,238 @@
+diff --git a/common/common.cpp b/common/common.cpp
+index 9ea6b51..74242a2 100644
+--- a/common/common.cpp
++++ b/common/common.cpp
+@@ -1382,7 +1382,7 @@ common_init_result::common_init_result(common_params & params, bool model_only)
+ 
+     for (int i = 0; i < (int) cparams.n_seq_max; ++i) {
+         pimpl->samplers[i].reset(common_sampler_init(model, params.sampling));
+-        pimpl->samplers_seq_config[i] = { i, common_sampler_get(pimpl->samplers[i].get()) };
++        pimpl->samplers_seq_config[i] = { i, common_sampler_get_backend(pimpl->samplers[i].get()) };
+     }
+ 
+     if (params.sampling.backend_sampling) {
+diff --git a/common/sampling.cpp b/common/sampling.cpp
+index 971bb66..2438ebe 100644
+--- a/common/sampling.cpp
++++ b/common/sampling.cpp
+@@ -121,6 +121,13 @@ struct common_sampler {
+     struct llama_sampler * rbudget;
+     struct llama_sampler * chain;
+ 
++    // with backend sampling, the chain is built into the decode graph once per output position. When the chain
++    // boils down to the argmax, this is the argmax-only chain handed to the backend instead (see common_sampler_init).
++    struct llama_sampler * chain_backend = nullptr;
++
++    // tokens the vocabulary never generates: the chain then starts with a -inf bias on them
++    bool has_suppress_tokens = false;
++
+     ring_buffer<llama_token> prev;
+ 
+     std::vector<llama_token_data> cur;
+@@ -134,6 +141,7 @@ struct common_sampler {
+         prev.clear();
+ 
+         llama_sampler_reset(chain);
++        llama_sampler_reset(chain_backend);
+     }
+ 
+     void set_logits(struct llama_context * ctx, int idx) {
+@@ -197,16 +205,40 @@ struct common_sampler {
+             && p.dry_multiplier == 0.0f && p.xtc_probability == 0.0f;
+     }
+ 
+-    bool is_pure_greedy() const {
++    // the chain ends with the greedy sampler and nothing before it can change which token has the highest logit:
++    // top-k / top-p / min-p always keep the top candidate, every other sampler in the list is off.
++    // The chain then returns the argmax of the raw logits.
++    bool is_argmax_chain() const {
+         const auto & p = params;
+ 
+-        return !grmr && !rbudget && !p.backend_sampling && p.n_probs == 0
+-            && p.temp <= 0.0f && p.dynatemp_range <= 0.0f
+-            && p.mirostat == 0 && p.adaptive_target < 0.0f
+-            && p.penalty_repeat == 1.0f && p.penalty_freq == 0.0f && p.penalty_present == 0.0f
++        if (grmr || rbudget || has_suppress_tokens || p.n_probs != 0 || p.mirostat != 0 || p.adaptive_target >= 0.0f) {
++            return false;
++        }
++
++        // same condition under which common_sampler_init appends the greedy sampler instead of dist
++        const bool greedy_tail = !p.samplers.empty() &&
++            ((p.samplers.back() == COMMON_SAMPLER_TYPE_TEMPERATURE && p.temp == 0.0f && p.dynatemp_range == 0.0f) ||
++             (p.samplers.back() == COMMON_SAMPLER_TYPE_TOP_K && p.top_k == 1));
++        if (!greedy_tail) {
++            return false;
++        }
++
++        for (const auto & s : p.samplers) {
++            // infill rewrites the logits, adaptive-p draws at random
++            if (s == COMMON_SAMPLER_TYPE_INFILL || s == COMMON_SAMPLER_TYPE_ADAPTIVE_P) {
++                return false;
++            }
++        }
++
++        // logit_bias_eog is only a table the caller merges into logit_bias when ignore_eos is set
++        return p.penalty_repeat == 1.0f && p.penalty_freq == 0.0f && p.penalty_present == 0.0f
+             && p.dry_multiplier == 0.0f
+             && p.xtc_probability == 0.0f && p.typ_p >= 1.0f && p.top_n_sigma < 0.0f
+-            && p.logit_bias.empty() && p.logit_bias_eog.empty();
++            && p.logit_bias.empty();
++    }
++
++    bool is_pure_greedy() const {
++        return !params.backend_sampling && is_argmax_chain();
+     }
+ 
+     // argmax over the raw logits: skips the full-vocabulary candidate array, the softmax and the rest of the chain.
+@@ -402,10 +434,10 @@ struct common_sampler * common_sampler_init(
+     }
+ 
+     // logit bias: user biases + model suppress tokens (-INFINITY)
++    int32_t n_suppress = 0;
+     {
+         std::vector<llama_logit_bias> merged = params.logit_bias;
+ 
+-        int32_t n_suppress = 0;
+         const llama_token * suppress = llama_vocab_get_suppress_tokens(vocab, &n_suppress);
+         for (int32_t i = 0; i < n_suppress; ++i) {
+             merged.push_back({ suppress[i], -INFINITY });
+@@ -511,6 +543,8 @@ struct common_sampler * common_sampler_init(
+         /* .grmr    = */ grmr,
+         /* .rbudget = */ rbudget,
+         /* .chain   = */ chain,
++        /* .chain_backend = */ nullptr,
++        /* .has_suppress_tokens = */ n_suppress > 0,
+         /* .prev    = */ ring_buffer<llama_token>(std::max(32, params.n_prev)),
+         /* .cur     = */ {},
+         /* .cur_p   = */ {},
+@@ -518,6 +552,14 @@ struct common_sampler * common_sampler_init(
+         /* .rng     = */ std::mt19937(llama_sampler_get_seed(chain) ^ 0x9e3779b9u),
+     };
+ 
++    // the backend would run the top-k / top-p / min-p graphs of this chain for every output position only to
++    // pick the argmax: give it the argmax alone
++    if (params.backend_sampling && result->is_argmax_chain()) {
++        result->chain_backend = llama_sampler_chain_init(lparams);
++
++        llama_sampler_chain_add(result->chain_backend, llama_sampler_init_greedy());
++    }
++
+     return result;
+ }
+ 
+@@ -529,6 +571,7 @@ void common_sampler_free(struct common_sampler * gsmpl) {
+     llama_sampler_free(gsmpl->grmr);
+     llama_sampler_free(gsmpl->rbudget);
+     llama_sampler_free(gsmpl->chain);
++    llama_sampler_free(gsmpl->chain_backend);
+ 
+     delete gsmpl;
+ }
+@@ -596,6 +639,8 @@ struct common_sampler * common_sampler_clone(common_sampler * gsmpl) {
+         /* .grmr    = */ llama_sampler_clone(gsmpl->grmr),
+         /* .rbudget = */ llama_sampler_clone(gsmpl->rbudget),
+         /* .chain   = */ llama_sampler_clone(gsmpl->chain),
++        /* .chain_backend = */ llama_sampler_clone(gsmpl->chain_backend),
++        /* .has_suppress_tokens = */ gsmpl->has_suppress_tokens,
+         /* .prev    = */ gsmpl->prev,
+         /* .cur     = */ gsmpl->cur,
+         /* .cur_p   = */ gsmpl->cur_p,
+@@ -615,6 +660,10 @@ void common_sampler_copy(const common_sampler * src, common_sampler * dst) {
+     llama_sampler_copy(src->rbudget, dst->rbudget);
+     llama_sampler_copy(src->chain,   dst->chain);
+ 
++    if (src->chain_backend && dst->chain_backend) {
++        llama_sampler_copy(src->chain_backend, dst->chain_backend);
++    }
++
+     dst->params     = src->params;
+     dst->prev       = src->prev;
+     dst->cur        = src->cur;
+@@ -678,6 +727,14 @@ struct llama_sampler * common_sampler_get(const struct common_sampler * gsmpl) {
+     return gsmpl->chain;
+ }
+ 
++struct llama_sampler * common_sampler_get_backend(const struct common_sampler * gsmpl) {
++    if (!gsmpl) {
++        return nullptr;
++    }
++
++    return gsmpl->chain_backend ? gsmpl->chain_backend : gsmpl->chain;
++}
++
+ static llama_token common_sampler_sample_impl(struct common_sampler * gsmpl, struct llama_context * ctx, int idx, bool grammar_first) {
+     // start measuring sampling time after the llama_context synchronization in order to not measure any ongoing async operations
+     const auto tm = gsmpl->tm();
+@@ -694,6 +751,24 @@ static llama_token common_sampler_sample_impl(struct common_sampler * gsmpl, str
+         return gsmpl->sample_greedy(ctx, idx);
+     }
+ 
++    // the backend ran the argmax chain: its token is the one the full chain would pick, and the raw logits
++    // were not copied to the host, so skip the full-vocabulary candidate array
++    if (gsmpl->chain_backend) {
++        id = llama_get_sampled_token_ith(ctx, idx);
++
++        if (id == LLAMA_TOKEN_NULL) {
++            // this sequence has no backend sampler (e.g. the backend does not support it): the CPU chain
++            return gsmpl->sample_greedy(ctx, idx);
++        }
++
++        // keep the candidate container consistent for callers that inspect it: one candidate, the selected one
++        gsmpl->cur.resize(1);
++        gsmpl->cur[0] = llama_token_data{ id, 0.0f, 1.0f };
++        cur_p = { gsmpl->cur.data(), 1, 0, true };
++
++        return id;
++    }
++
+     gsmpl->set_logits(ctx, idx);
+ 
+     // Check if a backend sampler has already sampled a token in which case we
+diff --git a/common/sampling.h b/common/sampling.h
+index f19bd27..f28b0b4 100644
+--- a/common/sampling.h
++++ b/common/sampling.h
+@@ -55,6 +55,11 @@ void common_perf_print(const struct llama_context * ctx, const struct common_sam
+ // get the underlying llama_sampler_chain
+ struct llama_sampler * common_sampler_get(const struct common_sampler * gsmpl);
+ 
++// the chain to hand to llama_set_sampler(): with backend sampling this is the chain the context runs on the GPU.
++// It is the same as common_sampler_get(), except that a chain which boils down to the argmax is replaced by
++// the argmax alone
++struct llama_sampler * common_sampler_get_backend(const struct common_sampler * gsmpl);
++
+ // extended sampling implementation:
+ //
+ // - set logits
+diff --git a/src/llama-sampler.cpp b/src/llama-sampler.cpp
+index d8cd441..b186f0b 100644
+--- a/src/llama-sampler.cpp
++++ b/src/llama-sampler.cpp
+@@ -1091,6 +1091,14 @@ static void llama_sampler_greedy_backend_apply(
+         struct ggml_tensor * candidates = ggml_reshape_2d(ctx, data->candidates, 1, ggml_nelements(data->candidates));
+         curl = ggml_get_rows(ctx, candidates, curl);
+         ggml_set_name(curl, "greedy_sampled_token");
++    } else {
++        // no earlier sampler narrowed the logits, so they would be copied to the host as one full
++        // row per output position: the argmax is the only candidate left, export just it and its logit
++        struct ggml_tensor * logits_col = ggml_reshape_2d(ctx, data->logits, 1, ggml_nelements(data->logits));
++        data->logits = ggml_get_rows(ctx, logits_col, curl);
++        ggml_set_name(data->logits, "greedy_sampled_logit");
++
++        data->candidates = curl;
+     }
+ 
+     data->sampled = curl;
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index d6be656..aa37b8c 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -2074,7 +2074,7 @@ private:
+ 
+             // TODO: tmp until backend sampling is fully implemented
+             if (use_backend_sampling) {
+-                llama_set_sampler(ctx_tgt, slot.id, common_sampler_get(slot.smpl.get()));
++                llama_set_sampler(ctx_tgt, slot.id, common_sampler_get_backend(slot.smpl.get()));
+             } else {
+                 llama_set_sampler(ctx_tgt, slot.id, nullptr);
+             }

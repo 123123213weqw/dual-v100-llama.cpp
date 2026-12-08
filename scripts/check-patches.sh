@@ -52,8 +52,8 @@ if build["upstream"] != variant["upstream_commit"] or build["patch_sha256"].spli
 PY
 echo "OK: inkling-v100 stack and manifest"
 
-# The Qwen4 profile has its own pin: check the unpatched baseline and the candidate against the manifest.
-for VARIANT in qwen4-a3b-baseline qwen4-a3b; do
+# The Qwen4 profile has its own pin: check the unpatched baseline and both candidates against the manifest.
+for VARIANT in qwen4-a3b-baseline qwen4-a3b qwen4-a3b-fused; do
     "$ROOT/scripts/prepare-source.sh" "$VARIANT" "$TMP/$VARIANT"
     python3 - "$ROOT/patches/manifest.json" "$TMP/$VARIANT/.dual-v100-build" "$VARIANT" <<'PY'
 import json

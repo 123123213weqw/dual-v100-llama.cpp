@@ -97,6 +97,28 @@
         "parallel-verification-batch-sampling"
       ]
     },
+    "qwen4-a3b-fused": {
+      "upstream_commit": "8e86d543c8aa4eec47596480d769102894ec3e05",
+      "files": [
+        "qwen4-a3b/01-parallel-verification-sampling.patch",
+        "qwen4-a3b/02-argmax-multiblock.patch",
+        "qwen4-a3b/03-greedy-backend-sampling.patch",
+        "qwen4-a3b/04-hyper-connection-fusion.patch"
+      ],
+      "sha256": [
+        "7cf49c6eaa694e4da4615a9c8cf6aadea050c3ac4718753b1617b9a1b3c2a199",
+        "5ea20e1d31cb9baa98ea5510b4ad7bc4a6198ce9f1a164fbcce113242f18fe47",
+        "8804a3f44b33b9490a9598711a1d25273137a92ada6910ff6be85bc321223ee1",
+        "0f277cbfbce95f6a7ebafa3a523610ae7b6ebd721c4db80cb178e6fa7a9d74eb"
+      ],
+      "components": [
+        "greedy-sampling-fast-path",
+        "parallel-verification-batch-sampling",
+        "argmax-multiblock",
+        "greedy-backend-sampling",
+        "hyper-connection-kernel-fusion"
+      ]
+    },
     "production-current-2026-08-29": {
       "file": "production-current-2026-08-29.patch",
       "sha256": "b0a18fc0d16f8283665c57cc3136b461142f308ed71e5451fc1f3f704cc513ab",
